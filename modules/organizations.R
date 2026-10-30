@@ -86,6 +86,7 @@ organizationsServer <- function(id) {
     output$materials_table <- DT::renderDT({
       data <- materials_data()
       jurisdiction_name <- selected_org_name()
+      data <- data[order(as.Date(data$MaterialDateReceived), decreasing = TRUE), ]
       cols <- c("MaterialDateReceived", "MaterialTitle", "Status", "Staff_Reviewer", "ID")
       data <- data[, intersect(cols, names(data)), drop = FALSE]
       if ("MaterialDateReceived" %in% names(data)) {
