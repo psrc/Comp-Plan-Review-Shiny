@@ -76,10 +76,10 @@ function(request) {
       organizationsUI("organizations")
     ),
 
-    # Materials tab - uses module UI
+    # Summaries tab - uses module UI
     tabPanel(
-      "Materials",
-      materialsUI("materials")
+      "Summaries",
+      summariesUI("summaries")
     )
   )
 }
