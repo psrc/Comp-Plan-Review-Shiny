@@ -109,6 +109,7 @@ get_material_edit_data <- function(material_id) {
     result <- dbGetQuery(con,
       "SELECT MaterialTitle, MaterialDescription, MaterialFile, MaterialDateReceived,
               MaterialStatus, MaterialPhase, MaterialSource, MaterialStaffReviewer,
+              MaterialNotes, MaterialCommerceID,
               MaterialTypeCFP, MaterialTypeCPP, MaterialTypeEconomicDevelopment, MaterialTypeFLUM,
               MaterialTypeFunctionalPlan, MaterialTypeHousing, MaterialTypeLandUse,
               MaterialTypeMinorAmendments, MaterialTypeOther, MaterialTypeParks,
@@ -152,7 +153,8 @@ get_material_source_lookup <- function() {
 }
 
 update_material_detail <- function(material_id, title, description, file, date_received,
-                                    status_id, phase_id, source_id, staff_id, type_values) {
+                                    status_id, phase_id, source_id, staff_id,
+                                    notes, commerce_id, type_values) {
   con <- get_db_connection()
   if (is.null(con)) return(FALSE)
   tryCatch({
@@ -163,12 +165,15 @@ update_material_detail <- function(material_id, title, description, file, date_r
         "UPDATE dbo.Materials
          SET MaterialTitle = ?, MaterialDescription = ?, MaterialFile = ?, MaterialDateReceived = ?,
              MaterialStatus = ?, MaterialPhase = ?, MaterialSource = ?, MaterialStaffReviewer = ?,
+             MaterialNotes = ?, MaterialCommerceID = ?,
              %s
          WHERE ID = ?", type_set),
       params = c(
         list(title, description, file, as.character(date_received),
              as.integer(status_id), as.integer(phase_id),
-             as.integer(source_id), as.integer(staff_id)),
+             as.integer(source_id), as.integer(staff_id),
+             if (notes == "") NA else notes,
+             if (commerce_id == "") NA else commerce_id),
         as.list(as.logical(type_values)),
         list(as.integer(material_id))
       ))
@@ -177,6 +182,43 @@ update_material_detail <- function(material_id, title, description, file, date_r
   }, error = function(e) {
     dbDisconnect(con)
     warning(paste("Update failed in update_material_detail():", e$message))
+    return(FALSE)
+  })
+}
+
+insert_material <- function(jurisdiction_id, title, description, file, date_received,
+                            status_id, phase_id, source_id, staff_id,
+                            notes, commerce_id, type_values) {
+  con <- get_db_connection()
+  if (is.null(con)) return(FALSE)
+  tryCatch({
+    type_cols <- paste(sprintf("[%s]", names(type_values)), collapse = ", ")
+    type_qs   <- paste(rep("?", length(type_values)), collapse = ", ")
+    dbExecute(con,
+      sprintf(
+        "INSERT INTO dbo.Materials
+           (Jurisdiction, MaterialTitle, MaterialDescription, MaterialFile, MaterialDateReceived,
+            MaterialStatus, MaterialPhase, MaterialSource, MaterialStaffReviewer,
+            MaterialNotes, MaterialCommerceID,
+            %s, DateAdded)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, %s, GETDATE())", type_cols, type_qs),
+      params = c(
+        list(as.integer(jurisdiction_id),
+             if (title == "") NA else title,
+             if (description == "") NA else description,
+             if (file == "") NA else file,
+             if (length(date_received) == 0 || is.na(date_received)) NA else as.character(date_received),
+             as.integer(status_id), as.integer(phase_id),
+             as.integer(source_id), as.integer(staff_id),
+             if (notes == "") NA else notes,
+             if (commerce_id == "") NA else commerce_id),
+        as.list(as.logical(type_values))
+      ))
+    dbDisconnect(con)
+    return(TRUE)
+  }, error = function(e) {
+    dbDisconnect(con)
+    warning(paste("Insert failed in insert_material():", e$message))
     return(FALSE)
   })
 }

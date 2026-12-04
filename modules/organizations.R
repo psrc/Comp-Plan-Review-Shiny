@@ -163,6 +163,95 @@ organizationsServer <- function(id) {
       DT::selectRows(materials_proxy, NULL)
     })
 
+    observeEvent(input$new_material_btn, {
+      status_opts <- get_status_lookup()
+      phase_opts  <- get_material_phase_lookup()
+      source_opts <- get_material_source_lookup()
+      staff_opts  <- get_staff_lookup()
+
+      showModal(modalDialog(
+        title = paste("New Material:", selected_org_name()),
+        size  = "l",
+        fluidRow(
+          column(6, textInput(ns("new_title"), "Title")),
+          column(6, selectInput(ns("new_status"), "Status",
+                                choices  = setNames(status_opts$ID, status_opts$Status),
+                                selected = status_opts$ID[status_opts$Status == "Inbox"][1]))
+        ),
+        fluidRow(
+          column(6, dateInput(ns("new_received"), "Material Received",
+                              value = Sys.Date(), format = "mm/dd/yyyy")),
+          column(6, selectInput(ns("new_phase"), "Phase",
+                                choices  = setNames(phase_opts$ID, phase_opts$Phase),
+                                selected = phase_opts$ID[phase_opts$Phase == "n/a"][1]))
+        ),
+        fluidRow(
+          column(6, selectInput(ns("new_source"), "Source",
+                                choices = setNames(source_opts$ID, source_opts$Source))),
+          column(6, selectInput(ns("new_staff"), "Staff Reviewer",
+                                choices  = setNames(staff_opts$ID, staff_opts$Staff),
+                                selected = staff_opts$ID[staff_opts$Staff == "n/a"][1]))
+        ),
+        fluidRow(
+          column(12, textAreaInput(ns("new_description"), "Description", rows = 4))
+        ),
+        fluidRow(
+          column(12, textInput(ns("new_file"), "File Location"))
+        ),
+        fluidRow(
+          column(8, textAreaInput(ns("new_notes"), "Notes", rows = 2)),
+          column(4, textInput(ns("new_commerce_id"), "Commerce ID"))
+        ),
+        fluidRow(
+          lapply(names(MATERIAL_TYPE_FIELDS), function(col) {
+            column(3, checkboxInput(ns(paste0("new_", col)), MATERIAL_TYPE_FIELDS[[col]]))
+          })
+        ),
+        footer = tagList(
+          actionButton(ns("new_material_save_btn"), "Save", class = "btn-success"),
+          modalButton("Cancel")
+        )
+      ))
+    })
+
+    observeEvent(input$new_material_save_btn, {
+      id_val <- input$org_select
+      req(id_val, id_val != "")
+      if (trimws(input$new_title) == "") {
+        showNotification("Title is required.", type = "error")
+        return()
+      }
+      # MaterialNotes and MaterialCommerceID are varchar(255)
+      if (nchar(input$new_notes) > 255 || nchar(input$new_commerce_id) > 255) {
+        showNotification("Notes and Commerce ID must be 255 characters or fewer.", type = "error")
+        return()
+      }
+      type_values <- setNames(
+        sapply(names(MATERIAL_TYPE_FIELDS), function(col) isTRUE(input[[paste0("new_", col)]])),
+        names(MATERIAL_TYPE_FIELDS)
+      )
+      ok <- insert_material(
+        as.integer(id_val),
+        trimws(input$new_title),
+        input$new_description,
+        input$new_file,
+        input$new_received,
+        input$new_status,
+        input$new_phase,
+        input$new_source,
+        input$new_staff,
+        input$new_notes,
+        input$new_commerce_id,
+        type_values
+      )
+      showNotification(if (ok) "Material added." else "Add failed.",
+                       type = if (ok) "message" else "error")
+      if (ok) {
+        removeModal()
+        materials_refresh(materials_refresh() + 1)
+      }
+    })
+
     contacts_trigger <- reactiveVal(0)
 
     contacts_data <- reactive({
@@ -584,6 +673,9 @@ organizationsServer <- function(id) {
         ),
         tabsetPanel(
           tabPanel("Materials",
+            br(),
+            actionButton(ns("new_material_btn"), "New Material", class = "btn-success"),
+            br(), br(),
             fluidRow(
               column(7, DT::DTOutput(ns("materials_table"))),
               column(5, uiOutput(ns("material_edit_form")))

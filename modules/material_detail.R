@@ -93,7 +93,8 @@ materialDetailServer <- function(input, output, session) {
                                format = "mm/dd/yyyy")),
           column(6, selectInput("edit_phase", "Phase",
                                  choices  = setNames(phase_opts()$ID, phase_opts()$Phase),
-                                 selected = edit$MaterialPhase))
+                                 selected = if (!is.na(edit$MaterialPhase)) edit$MaterialPhase
+                                            else phase_opts()$ID[phase_opts()$Phase == "n/a"][1]))
         ),
         fluidRow(
           column(6, selectInput("edit_source", "Source",
@@ -101,13 +102,18 @@ materialDetailServer <- function(input, output, session) {
                                  selected = edit$MaterialSource)),
           column(6, selectInput("edit_staff", "Staff Reviewer",
                                  choices  = setNames(staff_opts()$ID, staff_opts()$Staff),
-                                 selected = edit$MaterialStaffReviewer))
+                                 selected = if (!is.na(edit$MaterialStaffReviewer)) edit$MaterialStaffReviewer
+                                            else staff_opts()$ID[staff_opts()$Staff == "n/a"][1]))
         ),
         fluidRow(
           column(12, textAreaInput("edit_description", "Description", value = safe_val(edit$MaterialDescription), rows = 4))
         ),
         fluidRow(
           column(12, textInput("edit_file", "File Location", value = safe_val(edit$MaterialFile)))
+        ),
+        fluidRow(
+          column(8, textAreaInput("edit_notes", "Notes", value = safe_val(edit$MaterialNotes), rows = 2)),
+          column(4, textInput("edit_commerce_id", "Commerce ID", value = safe_val(edit$MaterialCommerceID)))
         ),
         fluidRow(
           lapply(names(MATERIAL_TYPE_FIELDS), function(col) {
@@ -123,6 +129,11 @@ materialDetailServer <- function(input, output, session) {
   })
 
   observeEvent(input$material_save_btn, {
+    # MaterialNotes and MaterialCommerceID are varchar(255)
+    if (nchar(input$edit_notes) > 255 || nchar(input$edit_commerce_id) > 255) {
+      showNotification("Notes and Commerce ID must be 255 characters or fewer.", type = "error")
+      return()
+    }
     type_values <- setNames(
       sapply(names(MATERIAL_TYPE_FIELDS), function(col) isTRUE(input[[col]])),
       names(MATERIAL_TYPE_FIELDS)
@@ -137,6 +148,8 @@ materialDetailServer <- function(input, output, session) {
       input$edit_phase,
       input$edit_source,
       input$edit_staff,
+      input$edit_notes,
+      input$edit_commerce_id,
       type_values
     )
     showNotification(if (ok) "Saved." else "Save failed.",
