@@ -619,58 +619,8 @@ organizationsServer <- function(id) {
       data <- current_data()
       row <- data[data$ID == as.integer(id_val), ]
       if (nrow(row) == 0) return(NULL)
-      d       <- details_data()
-      jur_opts <- jurisdictions_lookup()
-      geo_opts <- geography_lookup()
 
       tagList(
-        if (!is.null(d) && nrow(d) > 0) tagList(
-          fluidRow(
-            tags$div(class = "col-md-4",
-              hfield("Certified",
-                selectInput(ns("details_certified"), label = NULL,
-                            choices  = c("", "Yes", "No", "Conditionally"),
-                            selected = if (!is.na(d$Certified)) d$Certified else ""))
-            ),
-            tags$div(class = "col-md-4",
-              hfield("Certification Date",
-                dateInput(ns("details_cert_date"), label = NULL,
-                          value  = if (!is.na(d$CertificationDate)) as.Date(d$CertificationDate) else NA,
-                          format = "mm/dd/yyyy"))
-            ),
-            tags$div(class = "col-md-4",
-              hfield("Adjacent to Airport",
-                checkboxInput(ns("details_airport"), label = NULL,
-                              value = isTRUE(as.logical(d$AirportAdjacent))))
-            )
-          ),
-          fluidRow(
-            tags$div(class = "col-md-4",
-              hfield("Located In",
-                selectInput(ns("details_parent1"), label = NULL,
-                            choices  = c("(none)" = "", setNames(as.character(jur_opts$ID), jur_opts$DisplayName)),
-                            selected = if (!is.na(d$JurisdictionParent1)) d$JurisdictionParent1 else ""))
-            ),
-            tags$div(class = "col-md-4",
-              hfield("Also In",
-                selectInput(ns("details_parent2"), label = NULL,
-                            choices  = c("(none)" = "", setNames(as.character(jur_opts$ID), jur_opts$DisplayName)),
-                            selected = if (!is.na(d$JurisdictionParent2)) d$JurisdictionParent2 else ""))
-            ),
-            tags$div(class = "col-md-4",
-              hfield("Regional Geography",
-                selectInput(ns("details_geography"), label = NULL,
-                            choices  = c("(none)" = "", setNames(as.character(geo_opts$ID), geo_opts$RegionalGeography)),
-                            selected = if (!is.na(d$RegionalGeography)) d$RegionalGeography else ""))
-            )
-          ),
-          fluidRow(
-            column(12,
-              actionButton(ns("details_save_btn"), "Save", class = "btn-success")
-            )
-          ),
-          hr()
-        ),
         tabsetPanel(
           tabPanel("Materials",
             br(),
@@ -699,6 +649,64 @@ organizationsServer <- function(id) {
               column(7, DT::DTOutput(ns("notes_table"))),
               column(5, uiOutput(ns("notes_form")))
             )
+          )
+        ),
+        uiOutput(ns("details_panel"))
+      )
+    })
+
+    # Rendered separately from selected_detail so saving the details doesn't
+    # re-render the tabsetPanel above it (which would reset the active tab).
+    output$details_panel <- renderUI({
+      d        <- details_data()
+      jur_opts <- jurisdictions_lookup()
+      geo_opts <- geography_lookup()
+      if (is.null(d) || nrow(d) == 0) return(NULL)
+
+      tagList(
+        hr(),
+        fluidRow(
+          tags$div(class = "col-md-4",
+            hfield("Certified",
+              selectInput(ns("details_certified"), label = NULL,
+                          choices  = c("", "Yes", "No", "Conditionally"),
+                          selected = if (!is.na(d$Certified)) d$Certified else ""))
+          ),
+          tags$div(class = "col-md-4",
+            hfield("Certification Date",
+              dateInput(ns("details_cert_date"), label = NULL,
+                        value  = if (!is.na(d$CertificationDate)) as.Date(d$CertificationDate) else NA,
+                        format = "mm/dd/yyyy"))
+          ),
+          tags$div(class = "col-md-4",
+            hfield("Adjacent to Airport",
+              checkboxInput(ns("details_airport"), label = NULL,
+                            value = isTRUE(as.logical(d$AirportAdjacent))))
+          )
+        ),
+        fluidRow(
+          tags$div(class = "col-md-4",
+            hfield("Located In",
+              selectInput(ns("details_parent1"), label = NULL,
+                          choices  = c("(none)" = "", setNames(as.character(jur_opts$ID), jur_opts$DisplayName)),
+                          selected = if (!is.na(d$JurisdictionParent1)) d$JurisdictionParent1 else ""))
+          ),
+          tags$div(class = "col-md-4",
+            hfield("Also In",
+              selectInput(ns("details_parent2"), label = NULL,
+                          choices  = c("(none)" = "", setNames(as.character(jur_opts$ID), jur_opts$DisplayName)),
+                          selected = if (!is.na(d$JurisdictionParent2)) d$JurisdictionParent2 else ""))
+          ),
+          tags$div(class = "col-md-4",
+            hfield("Regional Geography",
+              selectInput(ns("details_geography"), label = NULL,
+                          choices  = c("(none)" = "", setNames(as.character(geo_opts$ID), geo_opts$RegionalGeography)),
+                          selected = if (!is.na(d$RegionalGeography)) d$RegionalGeography else ""))
+          )
+        ),
+        fluidRow(
+          column(12,
+            actionButton(ns("details_save_btn"), "Save", class = "btn-success")
           )
         )
       )
