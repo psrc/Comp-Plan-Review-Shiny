@@ -68,20 +68,53 @@ get_cities_counties <- function() {
   })
 }
 
-get_materials <- function(org_id) {
+get_materials <- function(org_id, plan_id) {
   con <- get_db_connection()
   if (is.null(con)) {
     return(data.frame(Error = "Database connection failed. Please check your connection settings."))
   }
   tryCatch({
+    # vwMaterials doesn't expose PlanID, so filter on it through dbo.Materials
     result <- dbGetQuery(con,
-      "SELECT * FROM dbo.vwMaterials WHERE JurisdictionID = ?",
-      params = list(as.integer(org_id)))
+      "SELECT v.* FROM dbo.vwMaterials v
+       JOIN dbo.Materials m ON m.ID = v.ID
+       WHERE v.JurisdictionID = ? AND m.PlanID = ?",
+      params = list(as.integer(org_id), as.integer(plan_id)))
     dbDisconnect(con)
     return(result)
   }, error = function(e) {
     dbDisconnect(con)
     return(data.frame(Error = paste("Query failed in get_materials():", e$message)))
+  })
+}
+
+get_plan_years <- function() {
+  con <- get_db_connection()
+  if (is.null(con)) return(integer())
+  tryCatch({
+    result <- dbGetQuery(con, "SELECT DISTINCT [Year] FROM dbo.[Plan] ORDER BY [Year] DESC")
+    dbDisconnect(con)
+    return(result$Year)
+  }, error = function(e) {
+    dbDisconnect(con)
+    warning(paste("Query failed in get_plan_years():", e$message))
+    return(integer())
+  })
+}
+
+get_plans <- function(jurisdiction_id) {
+  con <- get_db_connection()
+  if (is.null(con)) return(data.frame(ID = integer(), Year = integer()))
+  tryCatch({
+    result <- dbGetQuery(con,
+      "SELECT ID, [Year] FROM dbo.[Plan] WHERE JurisdictionID = ? ORDER BY [Year] DESC",
+      params = list(as.integer(jurisdiction_id)))
+    dbDisconnect(con)
+    return(result)
+  }, error = function(e) {
+    dbDisconnect(con)
+    warning(paste("Query failed in get_plans():", e$message))
+    return(data.frame(ID = integer(), Year = integer()))
   })
 }
 
@@ -107,7 +140,8 @@ get_material_edit_data <- function(material_id) {
   if (is.null(con)) return(NULL)
   tryCatch({
     result <- dbGetQuery(con,
-      "SELECT MaterialTitle, MaterialDescription, MaterialFile, MaterialDateReceived,
+      "SELECT Jurisdiction, PlanID,
+              MaterialTitle, MaterialDescription, MaterialFile, MaterialDateReceived,
               MaterialStatus, MaterialPhase, MaterialSource, MaterialStaffReviewer,
               MaterialNotes, MaterialCommerceID,
               MaterialTypeCFP, MaterialTypeCPP, MaterialTypeEconomicDevelopment, MaterialTypeFLUM,
@@ -152,7 +186,7 @@ get_material_source_lookup <- function() {
   })
 }
 
-update_material_detail <- function(material_id, title, description, file, date_received,
+update_material_detail <- function(material_id, plan_id, title, description, file, date_received,
                                     status_id, phase_id, source_id, staff_id,
                                     notes, commerce_id, type_values) {
   con <- get_db_connection()
@@ -163,13 +197,15 @@ update_material_detail <- function(material_id, title, description, file, date_r
     dbExecute(con,
       sprintf(
         "UPDATE dbo.Materials
-         SET MaterialTitle = ?, MaterialDescription = ?, MaterialFile = ?, MaterialDateReceived = ?,
+         SET PlanID = ?,
+             MaterialTitle = ?, MaterialDescription = ?, MaterialFile = ?, MaterialDateReceived = ?,
              MaterialStatus = ?, MaterialPhase = ?, MaterialSource = ?, MaterialStaffReviewer = ?,
              MaterialNotes = ?, MaterialCommerceID = ?,
              %s
          WHERE ID = ?", type_set),
       params = c(
-        list(title, description, file, as.character(date_received),
+        list(if (is.null(plan_id) || plan_id == "") NA_integer_ else as.integer(plan_id),
+             title, description, file, as.character(date_received),
              as.integer(status_id), as.integer(phase_id),
              as.integer(source_id), as.integer(staff_id),
              if (notes == "") NA else notes,
@@ -186,7 +222,7 @@ update_material_detail <- function(material_id, title, description, file, date_r
   })
 }
 
-insert_material <- function(jurisdiction_id, title, description, file, date_received,
+insert_material <- function(jurisdiction_id, plan_id, title, description, file, date_received,
                             status_id, phase_id, source_id, staff_id,
                             notes, commerce_id, type_values) {
   con <- get_db_connection()
@@ -197,13 +233,13 @@ insert_material <- function(jurisdiction_id, title, description, file, date_rece
     dbExecute(con,
       sprintf(
         "INSERT INTO dbo.Materials
-           (Jurisdiction, MaterialTitle, MaterialDescription, MaterialFile, MaterialDateReceived,
+           (Jurisdiction, PlanID, MaterialTitle, MaterialDescription, MaterialFile, MaterialDateReceived,
             MaterialStatus, MaterialPhase, MaterialSource, MaterialStaffReviewer,
             MaterialNotes, MaterialCommerceID,
             %s, DateAdded)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, %s, GETDATE())", type_cols, type_qs),
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, %s, GETDATE())", type_cols, type_qs),
       params = c(
-        list(as.integer(jurisdiction_id),
+        list(as.integer(jurisdiction_id), as.integer(plan_id),
              if (title == "") NA else title,
              if (description == "") NA else description,
              if (file == "") NA else file,

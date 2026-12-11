@@ -31,7 +31,8 @@ organizationsUI <- function(id) {
 }
 
 # Server function for the Organizations module
-organizationsServer <- function(id) {
+# plan_year: reactive returning the plan year (batch) chosen in the navbar
+organizationsServer <- function(id, plan_year) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
 
@@ -67,11 +68,26 @@ organizationsServer <- function(id) {
     materials_refresh <- reactiveVal(0)
     materials_proxy   <- DT::dataTableProxy("materials_table", session = session)
 
+    # Plans for the selected jurisdiction, newest [Year] first
+    plans_data <- reactive({
+      id_val <- input$org_select
+      req(id_val, id_val != "")
+      get_plans(as.integer(id_val))
+    })
+
+    # The selected jurisdiction's plan for the navbar plan year, or NULL if it
+    # has none for that year
+    selected_plan_id <- reactive({
+      p  <- plans_data()
+      id <- p$ID[p$Year == plan_year()]
+      if (length(id) == 0) NULL else id[1]
+    })
+
     materials_data <- reactive({
       materials_refresh()
       id_val <- input$org_select
-      req(id_val, id_val != "")
-      get_materials(as.integer(id_val))
+      req(id_val, id_val != "", selected_plan_id())
+      get_materials(as.integer(id_val), selected_plan_id())
     })
 
     selected_org_name <- reactive({
@@ -168,10 +184,16 @@ organizationsServer <- function(id) {
       phase_opts  <- get_material_phase_lookup()
       source_opts <- get_material_source_lookup()
       staff_opts  <- get_staff_lookup()
+      plans       <- plans_data()
 
       showModal(modalDialog(
-        title = paste("New Material:", selected_org_name()),
+        title = sprintf("New Material: %s — %s plan", selected_org_name(), plan_year()),
         size  = "l",
+        fluidRow(
+          column(3, selectInput(ns("new_plan"), "Plan",
+                                choices  = setNames(plans$ID, plans$Year),
+                                selected = selected_plan_id()))
+        ),
         fluidRow(
           column(6, textInput(ns("new_title"), "Title")),
           column(6, selectInput(ns("new_status"), "Status",
@@ -216,7 +238,7 @@ organizationsServer <- function(id) {
 
     observeEvent(input$new_material_save_btn, {
       id_val <- input$org_select
-      req(id_val, id_val != "")
+      req(id_val, id_val != "", input$new_plan)
       if (trimws(input$new_title) == "") {
         showNotification("Title is required.", type = "error")
         return()
@@ -232,6 +254,7 @@ organizationsServer <- function(id) {
       )
       ok <- insert_material(
         as.integer(id_val),
+        input$new_plan,
         trimws(input$new_title),
         input$new_description,
         input$new_file,
@@ -622,15 +645,7 @@ organizationsServer <- function(id) {
 
       tagList(
         tabsetPanel(
-          tabPanel("Materials",
-            br(),
-            actionButton(ns("new_material_btn"), "New Material", class = "btn-success"),
-            br(), br(),
-            fluidRow(
-              column(7, DT::DTOutput(ns("materials_table"))),
-              column(5, uiOutput(ns("material_edit_form")))
-            )
-          ),
+          tabPanel("Materials", uiOutput(ns("materials_panel"))),
           tabPanel("Contacts", uiOutput(ns("contacts_panel"))),
           tabPanel("Actions",
             fluidRow(
@@ -652,6 +667,30 @@ organizationsServer <- function(id) {
           )
         ),
         uiOutput(ns("details_panel"))
+      )
+    })
+
+    # Rendered separately from selected_detail so changing the plan year
+    # doesn't re-render the tabsetPanel (which would reset the active tab).
+    output$materials_panel <- renderUI({
+      name <- selected_org_name()
+      year <- plan_year()
+      heading <- h4(sprintf("%s — %s plan", name, year))
+
+      if (is.null(selected_plan_id())) {
+        return(tagList(br(), heading,
+          tags$p(sprintf("%s has no %s plan, so materials can't be shown or added.", name, year))))
+      }
+
+      tagList(
+        br(),
+        heading,
+        actionButton(ns("new_material_btn"), "New Material", class = "btn-success"),
+        br(), br(),
+        fluidRow(
+          column(7, DT::DTOutput(ns("materials_table"))),
+          column(5, uiOutput(ns("material_edit_form")))
+        )
       )
     })
 

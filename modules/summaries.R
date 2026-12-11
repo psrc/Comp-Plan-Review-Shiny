@@ -6,13 +6,17 @@ summariesUI <- function(id) {
 
   page_fluid(
     h2("Summaries"),
-    p("Summaries content will go here.")
+    textOutput(ns("placeholder"))
   )
 }
 
 # Server function for the Summaries module
-summariesServer <- function(id) {
+# plan_year: reactive returning the plan year (batch) chosen in the navbar
+summariesServer <- function(id, plan_year) {
   moduleServer(id, function(input, output, session) {
     # Server logic for Summaries tab will go here
+    output$placeholder <- renderText({
+      paste("Summaries for the", plan_year(), "plans will go here.")
+    })
   })
 }

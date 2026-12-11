@@ -80,6 +80,19 @@ function(request) {
     tabPanel(
       "Summaries",
       summariesUI("summaries")
+    ),
+
+    # App-wide plan year (batch), right-aligned in the navbar; choices are
+    # filled in by server.R
+    bslib::nav_spacer(),
+    bslib::nav_item(
+      div(style = "display: flex; align-items: center; gap: 8px;",
+        tags$label("Plan Year", `for` = "plan_year", style = "margin: 0; font-weight: normal;"),
+        div(style = "margin-bottom: -15px;",
+          selectInput("plan_year", label = NULL, choices = character(0),
+                      selectize = FALSE, width = "90px")
+        )
+      )
     )
   )
 }

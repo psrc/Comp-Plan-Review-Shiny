@@ -78,9 +78,19 @@ materialDetailServer <- function(input, output, session) {
       return(tags$p("Material not found."))
     }
 
+    plans <- get_plans(edit$Jurisdiction)
+    plan_choices <- setNames(as.character(plans$ID), plans$Year)
+    # Some older materials have no plan; offer "(none)" only so they can be left that way
+    if (is.na(edit$PlanID)) plan_choices <- c("(none)" = "", plan_choices)
+
     tagList(
       h4(safe_val(input$jurisdiction)),
       wellPanel(
+        fluidRow(
+          column(3, selectInput("edit_plan", "Plan",
+                                 choices  = plan_choices,
+                                 selected = if (!is.na(edit$PlanID)) edit$PlanID else ""))
+        ),
         fluidRow(
           column(6, textInput("edit_title", "Title", value = safe_val(edit$MaterialTitle))),
           column(6, selectInput("edit_status", "Status",
@@ -140,6 +150,7 @@ materialDetailServer <- function(input, output, session) {
     )
     ok <- update_material_detail(
       material_id(),
+      input$edit_plan,
       input$edit_title,
       input$edit_description,
       input$edit_file,
