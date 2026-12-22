@@ -15,6 +15,16 @@ organizationsUI <- function(id) {
   page_fluid(
     shinyjs::useShinyjs(),
 
+    # Report the active detail tab to the server. The tabsetPanel's own input
+    # stays NULL here, because navbarPage writes Bootstrap 3 tab markup while
+    # page_fluid() loads Bootstrap 5.
+    tags$script(HTML(sprintf(
+      "$(document).on('shown.bs.tab', '#%s a[data-value]', function() {
+         Shiny.setInputValue('%s', $(this).attr('data-value'));
+       });",
+      ns("detail_tabs"), ns("active_tab")
+    ))),
+
     # Page heading
     #h2("Plan Review Tracking"),
 
@@ -645,7 +655,11 @@ organizationsServer <- function(id, plan_year) {
       if (nrow(row) == 0) return(NULL)
 
       tagList(
+        # Re-rendered whenever the organization changes; reopen on the tab the
+        # user was last on (isolate so switching tabs doesn't re-render it)
         tabsetPanel(
+          id       = ns("detail_tabs"),
+          selected = isolate(input$active_tab),
           tabPanel("Materials", uiOutput(ns("materials_panel"))),
           tabPanel("Contacts", uiOutput(ns("contacts_panel"))),
           tabPanel("Actions", uiOutput(ns("actions_panel"))),
