@@ -342,8 +342,8 @@ organizationsServer <- function(id, plan_year) {
     actions_data <- reactive({
       actions_trigger()
       id_val <- input$org_select
-      req(id_val, id_val != "")
-      get_actions(as.integer(id_val))
+      req(id_val, id_val != "", selected_plan_id())
+      get_actions(as.integer(id_val), selected_plan_id())
     })
 
     output$actions_table <- DT::renderDT({
@@ -401,14 +401,15 @@ organizationsServer <- function(id, plan_year) {
 
     observeEvent(input$actions_save_btn, {
       id_val <- input$org_select
-      req(id_val, id_val != "")
+      req(id_val, id_val != "", selected_plan_id())
       idx <- input$actions_table_rows_selected
 
       if (!is.null(idx) && length(idx) > 0) {
         action_id <- actions_data()$ID[idx]
         update_action(action_id, input$action_date, input$action_text, input$action_file)
       } else {
-        insert_action(as.integer(id_val), input$action_date, input$action_text, input$action_file)
+        insert_action(as.integer(id_val), selected_plan_id(),
+                      input$action_date, input$action_text, input$action_file)
       }
       actions_trigger(actions_trigger() + 1)
       DT::selectRows(actions_proxy, NULL)
@@ -647,12 +648,7 @@ organizationsServer <- function(id, plan_year) {
         tabsetPanel(
           tabPanel("Materials", uiOutput(ns("materials_panel"))),
           tabPanel("Contacts", uiOutput(ns("contacts_panel"))),
-          tabPanel("Actions",
-            fluidRow(
-              column(7, DT::DTOutput(ns("actions_table"))),
-              column(5, uiOutput(ns("actions_form")))
-            )
-          ),
+          tabPanel("Actions", uiOutput(ns("actions_panel"))),
           tabPanel("Correspondence",
             fluidRow(
               column(7, DT::DTOutput(ns("correspondence_table"))),
@@ -670,28 +666,39 @@ organizationsServer <- function(id, plan_year) {
       )
     })
 
-    # Rendered separately from selected_detail so changing the plan year
-    # doesn't re-render the tabsetPanel (which would reset the active tab).
-    output$materials_panel <- renderUI({
-      name <- selected_org_name()
-      year <- plan_year()
-      heading <- h4(sprintf("%s — %s plan", name, year))
+    # Heading and contents for a plan-scoped tab, or a message in place of the
+    # contents when the jurisdiction has no plan for the navbar plan year
+    plan_tab <- function(what, contents) {
+      name    <- selected_org_name()
+      year    <- plan_year()
+      heading <- h4(sprintf("%s \u2014 %s plan", name, year))
 
       if (is.null(selected_plan_id())) {
         return(tagList(br(), heading,
-          tags$p(sprintf("%s has no %s plan, so materials can't be shown or added.", name, year))))
+          tags$p(sprintf("%s has no %s plan, so %s can't be shown or added.", name, year, what))))
       }
+      tagList(br(), heading, contents)
+    }
 
-      tagList(
-        br(),
-        heading,
+    # Plan-scoped tabs are rendered separately from selected_detail so changing
+    # the plan year doesn't re-render the tabsetPanel (which would reset the
+    # active tab).
+    output$materials_panel <- renderUI({
+      plan_tab("materials", tagList(
         actionButton(ns("new_material_btn"), "New Material", class = "btn-success"),
         br(), br(),
         fluidRow(
           column(7, DT::DTOutput(ns("materials_table"))),
           column(5, uiOutput(ns("material_edit_form")))
         )
-      )
+      ))
+    })
+
+    output$actions_panel <- renderUI({
+      plan_tab("actions", fluidRow(
+        column(7, DT::DTOutput(ns("actions_table"))),
+        column(5, uiOutput(ns("actions_form")))
+      ))
     })
 
     # Rendered separately from selected_detail so saving the details doesn't

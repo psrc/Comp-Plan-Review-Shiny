@@ -386,15 +386,15 @@ update_jurisdiction_contacts <- function(jurisdiction_id, address,
   })
 }
 
-get_actions <- function(jurisdiction_id) {
+get_actions <- function(jurisdiction_id, plan_id) {
   con <- get_db_connection()
   if (is.null(con)) return(data.frame())
   tryCatch({
     result <- dbGetQuery(con,
       "SELECT ID, ActionsDate, [Actions], ActionsFile
-       FROM dbo.Actions WHERE Jurisdiction = ?
+       FROM dbo.Actions WHERE Jurisdiction = ? AND PlanID = ?
        ORDER BY ActionsDate DESC",
-      params = list(as.integer(jurisdiction_id)))
+      params = list(as.integer(jurisdiction_id), as.integer(plan_id)))
     dbDisconnect(con)
     return(result)
   }, error = function(e) {
@@ -404,14 +404,14 @@ get_actions <- function(jurisdiction_id) {
   })
 }
 
-insert_action <- function(jurisdiction_id, actions_date, actions, actions_file) {
+insert_action <- function(jurisdiction_id, plan_id, actions_date, actions, actions_file) {
   con <- get_db_connection()
   if (is.null(con)) return(FALSE)
   tryCatch({
     dbExecute(con,
-      "INSERT INTO dbo.Actions (Jurisdiction, ActionsDate, [Actions], ActionsFile)
-       VALUES (?, ?, ?, ?)",
-      params = list(as.integer(jurisdiction_id),
+      "INSERT INTO dbo.Actions (Jurisdiction, PlanID, ActionsDate, [Actions], ActionsFile)
+       VALUES (?, ?, ?, ?, ?)",
+      params = list(as.integer(jurisdiction_id), as.integer(plan_id),
                     if (is.na(actions_date)) NA else as.character(actions_date),
                     if (actions == "") NA else actions,
                     if (actions_file == "") NA else actions_file))
