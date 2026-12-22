@@ -460,15 +460,15 @@ delete_action <- function(action_id) {
   })
 }
 
-get_correspondence <- function(jurisdiction_id) {
+get_correspondence <- function(jurisdiction_id, plan_id) {
   con <- get_db_connection()
   if (is.null(con)) return(data.frame())
   tryCatch({
     result <- dbGetQuery(con,
       "SELECT ID, CorrespondenceDate, CorrespondenceDescription, CorrespondenceFile
-       FROM dbo.Correspondence WHERE Jurisdiction = ?
+       FROM dbo.Correspondence WHERE Jurisdiction = ? AND PlanID = ?
        ORDER BY CorrespondenceDate DESC",
-      params = list(as.integer(jurisdiction_id)))
+      params = list(as.integer(jurisdiction_id), as.integer(plan_id)))
     dbDisconnect(con)
     return(result)
   }, error = function(e) {
@@ -478,16 +478,16 @@ get_correspondence <- function(jurisdiction_id) {
   })
 }
 
-insert_correspondence <- function(jurisdiction_id, correspondence_date,
+insert_correspondence <- function(jurisdiction_id, plan_id, correspondence_date,
                                    correspondence_desc, correspondence_file) {
   con <- get_db_connection()
   if (is.null(con)) return(FALSE)
   tryCatch({
     dbExecute(con,
       "INSERT INTO dbo.Correspondence
-         (Jurisdiction, CorrespondenceDate, CorrespondenceDescription, CorrespondenceFile)
-       VALUES (?, ?, ?, ?)",
-      params = list(as.integer(jurisdiction_id),
+         (Jurisdiction, PlanID, CorrespondenceDate, CorrespondenceDescription, CorrespondenceFile)
+       VALUES (?, ?, ?, ?, ?)",
+      params = list(as.integer(jurisdiction_id), as.integer(plan_id),
                     if (is.na(correspondence_date)) NA else as.character(correspondence_date),
                     if (correspondence_desc == "") NA else correspondence_desc,
                     if (correspondence_file == "") NA else correspondence_file))
@@ -538,17 +538,20 @@ delete_correspondence <- function(correspondence_id) {
   })
 }
 
-get_notes <- function(jurisdiction_id) {
+# Notes live in dbo.PlanNote (one plan per row). Columns are aliased to the
+# names the Notes tab has always used: NotesID, NotesDate, Notes, NotesStaff.
+get_notes <- function(plan_id) {
   con <- get_db_connection()
   if (is.null(con)) return(data.frame())
   tryCatch({
     result <- dbGetQuery(con,
-      "SELECT n.NotesID, n.NotesDate, n.Notes, n.NotesStaff, s.Staff AS StaffName
-       FROM dbo.Notes n
-       LEFT JOIN dbo.Staff s ON n.NotesStaff = s.ID
-       WHERE n.Jurisdiction = ?
-       ORDER BY n.NotesDate DESC",
-      params = list(as.integer(jurisdiction_id)))
+      "SELECT pn.ID AS NotesID, pn.EntryDate AS NotesDate, pn.Note AS Notes,
+              pn.ReviewerID AS NotesStaff, s.Staff AS StaffName
+       FROM dbo.PlanNote pn
+       LEFT JOIN dbo.Staff s ON pn.ReviewerID = s.ID
+       WHERE pn.PlanID = ?
+       ORDER BY pn.EntryDate DESC",
+      params = list(as.integer(plan_id)))
     dbDisconnect(con)
     return(result)
   }, error = function(e) {
@@ -558,16 +561,16 @@ get_notes <- function(jurisdiction_id) {
   })
 }
 
-insert_note <- function(jurisdiction_id, notes_date, notes, notes_staff) {
+insert_note <- function(plan_id, notes_date, notes, notes_staff) {
   con <- get_db_connection()
   if (is.null(con)) return(FALSE)
   tryCatch({
     dbExecute(con,
-      "INSERT INTO dbo.Notes (Jurisdiction, NotesDate, Notes, NotesStaff)
+      "INSERT INTO dbo.PlanNote (PlanID, EntryDate, Note, ReviewerID)
        VALUES (?, ?, ?, ?)",
-      params = list(as.integer(jurisdiction_id),
+      params = list(as.integer(plan_id),
                     if (is.na(notes_date)) NA else as.character(notes_date),
-                    if (notes == "") NA else notes,
+                    notes,
                     as.integer(notes_staff)))
     dbDisconnect(con)
     return(TRUE)
@@ -583,10 +586,10 @@ update_note <- function(note_id, notes_date, notes, notes_staff) {
   if (is.null(con)) return(FALSE)
   tryCatch({
     dbExecute(con,
-      "UPDATE dbo.Notes SET NotesDate = ?, Notes = ?, NotesStaff = ?
-       WHERE NotesID = ?",
+      "UPDATE dbo.PlanNote SET EntryDate = ?, Note = ?, ReviewerID = ?
+       WHERE ID = ?",
       params = list(if (is.na(notes_date)) NA else as.character(notes_date),
-                    if (notes == "") NA else notes,
+                    notes,
                     as.integer(notes_staff),
                     as.integer(note_id)))
     dbDisconnect(con)
@@ -603,7 +606,7 @@ delete_note <- function(note_id) {
   if (is.null(con)) return(FALSE)
   tryCatch({
     dbExecute(con,
-      "DELETE FROM dbo.Notes WHERE NotesID = ?",
+      "DELETE FROM dbo.PlanNote WHERE ID = ?",
       params = list(as.integer(note_id)))
     dbDisconnect(con)
     return(TRUE)

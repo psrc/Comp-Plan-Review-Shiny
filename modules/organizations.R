@@ -444,8 +444,8 @@ organizationsServer <- function(id, plan_year) {
     correspondence_data <- reactive({
       correspondence_trigger()
       id_val <- input$org_select
-      req(id_val, id_val != "")
-      get_correspondence(as.integer(id_val))
+      req(id_val, id_val != "", selected_plan_id())
+      get_correspondence(as.integer(id_val), selected_plan_id())
     })
 
     output$correspondence_table <- DT::renderDT({
@@ -503,7 +503,7 @@ organizationsServer <- function(id, plan_year) {
 
     observeEvent(input$correspondence_save_btn, {
       id_val <- input$org_select
-      req(id_val, id_val != "")
+      req(id_val, id_val != "", selected_plan_id())
       idx <- input$correspondence_table_rows_selected
 
       if (!is.null(idx) && length(idx) > 0) {
@@ -511,7 +511,7 @@ organizationsServer <- function(id, plan_year) {
         update_correspondence(corr_id, input$correspondence_date,
                               input$correspondence_desc, input$correspondence_file)
       } else {
-        insert_correspondence(as.integer(id_val), input$correspondence_date,
+        insert_correspondence(as.integer(id_val), selected_plan_id(), input$correspondence_date,
                               input$correspondence_desc, input$correspondence_file)
       }
       correspondence_trigger(correspondence_trigger() + 1)
@@ -536,9 +536,8 @@ organizationsServer <- function(id, plan_year) {
 
     notes_data <- reactive({
       notes_trigger()
-      id_val <- input$org_select
-      req(id_val, id_val != "")
-      get_notes(as.integer(id_val))
+      req(selected_plan_id())
+      get_notes(selected_plan_id())
     })
 
     output$notes_table <- DT::renderDT({
@@ -575,7 +574,8 @@ organizationsServer <- function(id, plan_year) {
       } else {
         date_val  <- Sys.Date()
         note_val  <- ""
-        staff_sel <- NULL
+        # PlanNote.ReviewerID is required, so new notes default to "n/a"
+        staff_sel <- staff_opts$ID[staff_opts$Staff == "n/a"][1]
         header    <- "New Note"
       }
 
@@ -594,15 +594,23 @@ organizationsServer <- function(id, plan_year) {
     })
 
     observeEvent(input$notes_save_btn, {
-      id_val <- input$org_select
-      req(id_val, id_val != "")
+      req(selected_plan_id())
+      # PlanNote.Note is a required nvarchar(2000)
+      if (trimws(input$note_text) == "") {
+        showNotification("Note text is required.", type = "error")
+        return()
+      }
+      if (nchar(input$note_text) > 2000) {
+        showNotification("Notes must be 2000 characters or fewer.", type = "error")
+        return()
+      }
       idx <- input$notes_table_rows_selected
 
       if (!is.null(idx) && length(idx) > 0) {
         note_id <- notes_data()$NotesID[idx]
         update_note(note_id, input$note_date, input$note_text, input$note_staff)
       } else {
-        insert_note(as.integer(id_val), input$note_date, input$note_text, input$note_staff)
+        insert_note(selected_plan_id(), input$note_date, input$note_text, input$note_staff)
       }
       notes_trigger(notes_trigger() + 1)
       DT::selectRows(notes_proxy, NULL)
@@ -663,18 +671,8 @@ organizationsServer <- function(id, plan_year) {
           tabPanel("Materials", uiOutput(ns("materials_panel"))),
           tabPanel("Contacts", uiOutput(ns("contacts_panel"))),
           tabPanel("Actions", uiOutput(ns("actions_panel"))),
-          tabPanel("Correspondence",
-            fluidRow(
-              column(7, DT::DTOutput(ns("correspondence_table"))),
-              column(5, uiOutput(ns("correspondence_form")))
-            )
-          ),
-          tabPanel("Notes",
-            fluidRow(
-              column(7, DT::DTOutput(ns("notes_table"))),
-              column(5, uiOutput(ns("notes_form")))
-            )
-          )
+          tabPanel("Correspondence", uiOutput(ns("correspondence_panel"))),
+          tabPanel("Notes", uiOutput(ns("notes_panel")))
         ),
         uiOutput(ns("details_panel"))
       )
@@ -712,6 +710,20 @@ organizationsServer <- function(id, plan_year) {
       plan_tab("actions", fluidRow(
         column(7, DT::DTOutput(ns("actions_table"))),
         column(5, uiOutput(ns("actions_form")))
+      ))
+    })
+
+    output$correspondence_panel <- renderUI({
+      plan_tab("correspondence", fluidRow(
+        column(7, DT::DTOutput(ns("correspondence_table"))),
+        column(5, uiOutput(ns("correspondence_form")))
+      ))
+    })
+
+    output$notes_panel <- renderUI({
+      plan_tab("notes", fluidRow(
+        column(7, DT::DTOutput(ns("notes_table"))),
+        column(5, uiOutput(ns("notes_form")))
       ))
     })
 
